@@ -7,6 +7,9 @@ Part[ezurlaliasnavigationpart]=URL Alias
 Tabs[]=urlalias
 
 [Topmenu_urlalias]
+# Icon - (optional) the name of an icon admin4 draws before the tab's name: a name of design.ini
+#        [AdminDesignSettings] IconList[] (Bootstrap Icons); a name it does not know draws no icon.
+Icon=link-45deg
 NavigationPartIdentifier=ezurlaliasnavigationpart
 Name=URL Aliases
 Tooltip=Look at defined custom url aliases in the system
