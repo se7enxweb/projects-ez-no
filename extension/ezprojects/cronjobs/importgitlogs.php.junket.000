@@ -1,0 +1,284 @@
+<?php
+
+if ( !$isQuiet )
+{
+    $cli->output( "Processing pending SVN as Git log imports" );
+}
+
+$db = eZDB::instance();
+$URLToNodeIDMap = array();
+$rows = array();
+
+// $rows = $db->arrayQuery( "SELECT * FROM ezpending_actions WHERE action='import_svn_log'" );
+
+// Fetch all project repository URLs
+// fetch related Subversion node, by using url filter
+$params = array( 'Limitation' => array(),
+                 'ClassFilterType' => 'include',
+                 'ClassFilterArray' => array( 'git' ),
+);
+
+$gitNodes = eZContentObjectTreeNode::subTreeByNodeID( $params, 2 );
+
+if ( count( $gitNodes ) == 0 )
+{
+    if ( !$isQuiet )
+    {
+        $cli->error( 'Unable to find Git node with repository URL ' . $repositoryURL );
+    }
+}
+elseif ( count( $gitNodes ) > 1 )
+{
+     if ( !$isQuiet )
+     {
+        $cli->error( 'Found more than one Git node with repository URL ' . $repositoryURL );
+     }
+}
+
+foreach ( $gitNodes as $row )
+{
+    $revision = false;
+    $defaultBranch = 'master';
+    $currentBranch = 'main';
+    $node = $row;
+
+    $nodeDM = $row->attribute('data_map');
+    $nodeRepositoryAttribute = $nodeDM['repository'];
+    $nodeRepositoryAttributeContent = $nodeRepositoryAttribute->attribute( 'content' );
+    $repositoryURL = $nodeRepositoryAttributeContent;
+
+    $repositoryUri = str_replace( "https://github.com/", "", $repositoryURL );
+    $repositoryPackageUriArray = explode( "/", $repositoryUri );
+    $repositoryPackageVendorName = $repositoryPackageUriArray[0];
+
+    $repositoryName = $repositoryPackageUriArray[1];
+    $repositoryURLGit = $repositoryURL . ".git";
+
+    if ( $repositoryName == null )
+        continue;
+
+    if ( !$isQuiet )
+    {
+        $cli->output( "Processing logs for branch, `$defaultBranch` of $repositoryURL" );
+    }
+
+    if ( array_key_exists( $repositoryURL, $URLToNodeIDMap ) )
+    {
+        $gitNodeID = $URLToNodeIDMap[$repositoryURL];
+    }
+    else
+    {
+       $gitNodeID = $node->attribute( 'node_id' );
+    }
+
+    $logs = git_log( $repositoryURL, $defaultBranch );
+// echo "\n\n#########################\n\n";
+// var_dump( $logs );
+// echo "$$$$$$$$$$$\n";
+
+    if ( $logs === false )
+    {
+        // most likely: no such revision number
+        if ( !$isQuiet )
+        {
+            $cli->error( "Unable to fetch log of revision $revision from $repositoryURL" );
+        }
+
+        // continue with next pending action
+        continue;
+    }
+
+    foreach ( $logs as $log )
+    {
+        $attributes = array();
+// var_dump($log); die();
+        foreach ( $log as $property => $value )
+        {
+            switch ( $property )
+            {
+                case 'id':
+                {
+                    $attributes['revision'] = $value;
+                } break;
+
+                case 'author':
+                {
+                    if ( trim( $value ) != '' )
+                    {
+                       $attributes['author'] = $value;
+/*
+                        $authorUser = eZUser::fetchByName( $value );
+                        if ( $authorUser )
+                        {
+                            $attributes['author'] = $authorUser->attribute( 'contentobject_id' );
+                        }
+*/
+                    }
+                } break;
+
+                case 'message':
+                {
+                    $attributes['log'] = $value;
+                } break;
+
+                case 'committedAt':
+                {
+                    // sscanf( $value, '%u-%u-%uT%u:%u:%uZ', $year, $month, $day, $hour, $min, $sec );
+                    // use gmmktime instead of mktime, because the time in svn log is UTC (GMT) time
+                    // $timeStamp = gmmktime( $hour, $min, $sec, $month, $day, $year );
+		    $attributes['date'] = $value;
+/*
+		    echo "\n\nProp: $property=$value\n\n";
+		    var_dump( $value );
+		    echo "\n\n\n";
+		    die('commited acts of ouopsy');
+*/
+                } break;
+            }
+        }
+//	continue;
+        $createParams = array(
+            'attributes' => $attributes,
+            'parent_node_id' => $gitNodeID,
+            'creator_id' => 14,
+            'class_identifier' => 'git_log_message',
+        );
+
+        if ( array_key_exists( 'author', $attributes ) )
+        {
+ 	    // Pending / Durring iteration, Fetch project repository latest HEAD commit Hash / ID (aka git id / like svn id)
+            $gitLogMessagesLatestVersionParams = array( 'Limit' => 1,
+    				                'SortBy' => array( 'published', false ),
+                 'ClassFilterType' => 'include',
+                 'ClassFilterArray' => array( 'git_log_message' ),
+		 'AttributeFilter' => array( array( 'git_log_message/revision', '=', $attributes['revision'] ) )
+            );
+	    echo "\n\n######\n\n";
+	    //var_dump( $gitLogMessageHash );
+            $gitLogMessagesLatest = eZContentObjectTreeNode::subTreeByNodeID( $gitLogMessagesLatestVersionParams, 2 );
+	    // var_dump( $gitLogMessagesLatest);
+            if ( count( $gitLogMessagesLatest ) == 0 )
+            {
+        // Process Log Messages to get Latest Version / Revision / Hash / ID
+	/*
+	$gitLogMessage = $gitLogMessagesLatest[0];
+	$gitLogMessageDM = $gitLogMessage->attribute('data_map');
+	$gitLogMessageHash = $gitLogMessageDM['revision']->attribute('content');
+	$revision = $gitLogMessageHash;
+	var_dump( $gitLogMessageDM );
+        var_dump( $gitLogMessageHash );
+	die("\n\nfin");
+	    // if ( $gitLogMessageHash != $attributes['revision'] )
+	*/
+                $object = eZContentFunctions::createAndPublishObject( $createParams );
+            }
+        }
+        else
+        {
+            if ( !$isQuiet )
+            {
+                $cli->output( 'No Git author, skipping' );
+            }
+
+            continue;
+        }
+     }
+
+     // $escapedParam = $db->escapeString( $row['param'] );
+     // $db->query( "DELETE FROM ezpending_actions WHERE action='import_svn_log' AND param='$escapedParam'" );
+}
+
+function git_log( $repositoryURL = '', $branch = 'master', $id = '' )
+{
+   $ret = false;
+   $repositoryPackageUri = str_replace( "https://github.com/", "", $repositoryURL );
+   $repositoryPackageUriArray = explode( "/", $repositoryPackageUri );
+   $repositoryPackageVendorName = $repositoryPackageUriArray[0];
+   $repositoryName = $repositoryPackageUriArray[1];
+   $checkoutDirectoryRootPath = "./var/site/storage/checkout/";
+   $repositoryFullPath = $checkoutDirectoryRootPath . $repositoryName;
+   $checkoutRepositoryDirectoryFullPath = realpath( $repositoryFullPath );
+   $username = 'ze';
+
+/*
+echo $repositoryPackageVendorName;
+echo "\n\n############\n\n";
+echo $repositoryName;
+echo "\n\n############\n\n";
+*/
+
+   // Test if directory exists already checked out / cloned
+   $repositoryCheckoutPath = $checkoutDirectoryRootPath . $repositoryName;
+   $checkoutExists = file_exists( $repositoryCheckoutPath );
+
+   if( $checkoutExists == false )
+   {
+       // Clone the repostiory to use it
+       $git = new VersionControl_Git( $checkoutDirectoryRootPath );
+
+       // create new repository
+       $git->createClone( $repositoryURL );
+       sleep(1);
+   }
+
+   // Test if directory exists already checked out / cloned
+   $checkoutExists = file_exists( $repositoryCheckoutPath );
+
+   if( $checkoutExists == true )
+   {
+       // Required to work with git checkout
+       system("git config --global --add safe.directory $checkoutRepositoryDirectoryFullPath;");
+
+       // You have to use two separate calls.
+       chown_R($repositoryCheckoutPath, $username);
+
+       // Clone exists, use it!
+       $git = new VersionControl_Git( $repositoryCheckoutPath );
+
+       // Fetch info
+       $gitCommitMessages = $git->getCommits('main', 2 );
+
+       return $gitCommitMessages;
+   }
+   else
+   {
+       // Catch Error, Report errors!
+       echo "\nRepository checkout does not exist, fatal error.\n";
+   }
+
+   return $ret;
+}
+
+
+function chown_R($path, $username = '', $group = '') {
+ if ( !is_dir($path) ) {
+    chown($path, $username);
+    chgrp($path, $username);
+ }
+ $dh = opendir($path);
+ while ( $file = readdir($dh) ) {
+  if ( $file != '.' && $file != '..' ) {
+   $fullpath = $path.'/'.$file;
+   if( !is_dir($fullpath) ) {
+    chown( $fullpath, $username );
+    if ( !chgrp($fullpath, $username) ){
+     return false;
+    }
+   } else {
+    if ( !chown_R($fullpath, $username, $group) ) {
+     return false;
+    }
+   }
+  }
+ }
+ 
+ closedir($dh);
+ chown( $path, $username );
+ if ( chgrp($path, $username) ) {
+  return true;
+ } else {
+  return false;
+ }
+}
+
+?>

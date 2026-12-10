@@ -1,0 +1,37 @@
+<?php /* #?ini charset="utf-8"?
+[NetworkSettings]
+Channel=main
+Restart=none
+Maintenance=keep
+BackupKeep=2
+GitMerge=own
+GitLocalEdits=aside
+GitOwnPaths[]=migrations/runs/
+GitOwnPaths[]=migrations/status/
+GitOwnPaths[]=clr
+GitOwnPaths[]=design/standard/images/ezpublish-logo.gif
+GitOwnPaths[]=design/standard/images/setup/2/ez-publish-logo-title.png
+GitOwnPaths[]=extension/autorss/
+GitOwnPaths[]=extension/ezdhtml/
+GitOwnPaths[]=extension/ezprojects/
+GitOwnPaths[]=extension/ezprojects2007/
+GitOwnPaths[]=extension/ezprojects_export
+GitOwnPaths[]=extension/ezrating/
+GitOwnPaths[]=extension/ezscriptmonitor/
+GitOwnPaths[]=extension/ezsh/
+GitOwnPaths[]=extension/ezsubtreerelationfilter/
+GitOwnPaths[]=extension/ezupgrade/
+GitOwnPaths[]=extension/ezurlaliasmigration/
+GitOwnPaths[]=extension/ezurlfilter/
+GitOwnPaths[]=extension/membership/
+GitOwnPaths[]=extension/owner/
+GitOwnPaths[]=extension/redirect/
+GitOwnPaths[]=extension/superuser/
+GitOwnPaths[]=extension/unixname/
+GitOwnPaths[]=g
+GitOwnPaths[]=settings/override/
+GitOwnPaths[]=settings/siteaccess/admin/
+GitOwnPaths[]=settings/siteaccess/base/
+GitOwnPaths[]=settings/siteaccess/ezprojects/
+GitOwnPaths[]=settings/siteaccess/ezprojectsadmin/
+*/ ?>
